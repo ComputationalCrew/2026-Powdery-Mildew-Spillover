@@ -93,6 +93,29 @@ df_v1$Mixture_in_May <- as.numeric(df_v1$Mixture_in_May)
 df_v1$Mixture_in_June <- as.numeric(df_v1$Mixture_in_June)
 df_v1$Mixture_in_July <- as.numeric(df_v1$Mixture_in_July)
 
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_1 = ifelse(Susceptibility_to_R6_strains=="1",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_2 = ifelse(Susceptibility_to_R6_strains=="2",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_3 = ifelse(Susceptibility_to_R6_strains=="3",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_4 = ifelse(Susceptibility_to_R6_strains=="4",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_5 = ifelse(Susceptibility_to_R6_strains=="5",1,0))
+
+df_v1 <- mutate(df_v1, Susceptibility_to_non_R6_strains_1 = ifelse(Susceptibility_to_non_R6_strains=="1",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_non_R6_strains_2 = ifelse(Susceptibility_to_non_R6_strains=="2",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_non_R6_strains_3 = ifelse(Susceptibility_to_non_R6_strains=="3",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_non_R6_strains_4 = ifelse(Susceptibility_to_non_R6_strains=="4",1,0))
+
+df_v1 <- mutate(df_v1, Initial_Strain_1 = ifelse(Initial_Strain=="1",1,0))
+df_v1 <- mutate(df_v1, Initial_Strain_2 = ifelse(Initial_Strain=="2",1,0))
+
+df_v1 <- mutate(df_v1, Pruning_2 = ifelse(Pruning=="2",1,0))
+df_v1 <- mutate(df_v1, Pruning_3 = ifelse(Pruning=="3",1,0))
+df_v1 <- mutate(df_v1, Pruning_4 = ifelse(Pruning=="4",1,0))
+df_v1 <- mutate(df_v1, Pruning_5 = ifelse(Pruning=="5",1,0))
+
+df_v1 <- mutate(df_v1, Quadrant_NW = ifelse(Quadrant=="NW",1,0))
+df_v1 <- mutate(df_v1, Quadrant_SE = ifelse(Quadrant=="SE",1,0))
+df_v1 <- mutate(df_v1, Quadrant_SW = ifelse(Quadrant=="SW",1,0))
+
 df_v1$id <- seq(464)
 
 set.seed(123)
