@@ -13,26 +13,9 @@ SURFACE_SCALE <- 1
 
 EDGE_REL_THRESH <- 0.05        # keep edges >= 5% of the panel's strongest edge
 
-# --- Node fill for the map: "incentrality" (adapted-model quantity of
-#     interest) or "incidence" (previous behaviour). ---------------------
+
 NODE_FILL <- "incidence"       # "incentrality" | "incidence"
 
-## ---------------- Adjacency-matrix indicator coding ------------------
-## Eq. 3 indicators, per yard-year:
-##   c = 1  if cultivar is R6      (else 0 = non-R6)
-##   v = 1  if initial strain is V6 (else 0 = non-V6)
-## Eq. 4 directed adjacency (source j -> target i):
-##   A_ij = 1  if  v_j == 1   OR   (c_i == 0 AND c_j == 0)
-##        = 0  otherwise
-##
-## The two rules below are the ONLY place cultivar/strain are defined.
-## Edit them if your data dictionary differs.
-##
-## NOTE / DATA CHECK: with V6_STRAIN_CODES = c(1) only 18 of 464 yard-
-## years are V6, which is far below the ~45% V6 share reported in the
-## paper's Table 4. If "Initial Strain" uses a different code for V6
-## (the column also contains the value 2), change V6_STRAIN_CODES here,
-## e.g. c(1, 2). Nothing else needs to change.
 is_R6_cultivar <- function(df) {
   # R6 cultivar == resistant to non-R6 races == susceptibility 0
   as.numeric(df[["Susceptibility to non-R6 Strains"]]) == 0
@@ -44,7 +27,7 @@ is_V6_strain <- function(df) {
 
 set.seed(1)
 
-## ------------------------------ Packages -----------------------------
+
 suppressPackageStartupMessages({
   library(ggplot2)
   library(dplyr)
@@ -53,7 +36,6 @@ suppressPackageStartupMessages({
   library(scales)
 })
 
-## ---- posterior parameter estimates (only beta and alpha are used) ----
 table4 <- tibble::tribble(
   ~month, ~beta,   ~delta,  ~gamma,  ~alpha,  ~eta1,  ~eta2,
   "jun",  -2.702,  7.4, 2.52, 1.94, 0.095, 0.32,
@@ -73,7 +55,6 @@ message("Kernel: (1 + d)^(-alpha)")
 message("Adjacency: A_ij = 1 if v_j==1 OR (c_i==0 & c_j==0)  [Eq. 4]")
 print(params[, c("transition", "label", "month", "beta", "alpha")])
 
-## ------------------------------ Helpers ------------------------------
 inv_logit  <- function(x) 1 / (1 + exp(-x))
 kernel_fun <- function(d, alpha) (1 + d)^(-alpha)
 
@@ -83,7 +64,6 @@ to_km <- function(lat, lon, lat0, lon0) {
   cbind(x = x, y = y)
 }
 
-## ------------------------------ Load data ----------------------------
 spill <- read.csv(SPILLOVER_CSV, check.names = FALSE, stringsAsFactors = FALSE)
 cost  <- read.csv(COST_CSV,      check.names = FALSE, stringsAsFactors = FALSE)
 
@@ -94,7 +74,6 @@ message(sprintf("Indicators: R6 cultivars = %d / %d ; V6 strain = %d / %d",
                 sum(spill$c_ind), nrow(spill),
                 sum(spill$v_ind), nrow(spill)))
 
-# Geography: one row per (Field ID, Year).
 geo <- cost %>%
   select(`Field ID`, Year,
          lat = `Centroid Lat`, lon = `Centroid Long`, area = Area_Hectares) %>%
@@ -119,7 +98,6 @@ if (!is.null(PLOT_YEARS)) {
 years <- sort(unique(dat$Year))
 LAT0 <- mean(dat$lat); LON0 <- mean(dat$lon)
 
-## ------ per-panel layers (surface, edges, points, centrality) --------
 surface_list <- list(); edge_list <- list()
 point_list   <- list(); central_list <- list()
 
@@ -152,8 +130,6 @@ for (yr in years) {
       stringsAsFactors = FALSE, check.names = FALSE
     )
 
-    # --- FULL directed weight matrix W (targets i in rows, sources j in cols)
-    #     including the adjacency mask A_ij, over ALL yards in the panel.
     np <- nrow(panel_pts)
     exx  <- outer(panel_pts$xk, panel_pts$xk, "-")   # i - j (km), targets x sources
     eyy  <- outer(panel_pts$yk, panel_pts$yk, "-")
@@ -161,8 +137,7 @@ for (yr in years) {
 
     Kd   <- kernel_fun(dall, alph)                    # (1 + d_ij)^(-alpha)
     Wsrc <- matrix(panel_pts$S, nrow = np, ncol = np, byrow = TRUE)  # Weighted_dc_j
-
-    # Adjacency A_ij = 1 if v_j==1 OR (c_i==0 & c_j==0)   [Eq. 4]
+   
     v_j   <- matrix(panel_pts$v_ind, nrow = np, ncol = np, byrow = TRUE)
     c_j   <- matrix(panel_pts$c_ind, nrow = np, ncol = np, byrow = TRUE)
     c_i   <- matrix(panel_pts$c_ind, nrow = np, ncol = np, byrow = FALSE)
@@ -170,15 +145,13 @@ for (yr in years) {
 
     W <- A * Wsrc * Kd            # w_ij = A_ij * Weighted_dc_j * K(d_ij)  [Eq. 6]
     diag(W) <- 0                  # no self-edge; auto-infection is a separate term
-
-    # --- INCOMING centrality of each target i: row sum of W ------------
+    
     panel_pts$in_centrality <- rowSums(W)
     point_list[[length(point_list) + 1L]]     <- panel_pts
     central_list[[length(central_list) + 1L]] <- panel_pts[, c(
       "Year", "transition", "label", "Field ID", "c_ind", "v_ind",
       "area", "incidence", "in_centrality")]
-
-    # --- SURFACE (optional display only) ------------------------------
+    
     src <- panel_pts[panel_pts$S > 0, , drop = FALSE]
     pad_lat <- GRID_PAD_KM / 110.574
     pad_lon <- GRID_PAD_KM / (111.320 * cos(LAT0 * pi / 180))
@@ -197,8 +170,7 @@ for (yr in years) {
     grid$p <- inv_logit(beta + spread)
     grid$Year <- yr; grid$transition <- tr; grid$label <- lbl
     surface_list[[length(surface_list) + 1L]] <- grid
-
-    # --- EDGES for drawing: keep A_ij-masked edges >= threshold -------
+    
     wmax <- suppressWarnings(max(W[dall > 0]))
     if (is.finite(wmax) && wmax > 0) {
       idx <- which(W >= EDGE_REL_THRESH * wmax & dall > 0, arr.ind = TRUE)
@@ -224,11 +196,11 @@ edges_df   <- if (length(edge_list)) bind_rows(edge_list) else
                          label = character(), x = numeric(), y = numeric(),
                          xend = numeric(), yend = numeric(), w = numeric())
 
-## ----------------------- write new results table ---------------------
+
 write.csv(central_df, OUT_CENTRAL, row.names = FALSE)
 message("Wrote ", OUT_CENTRAL, " (", nrow(central_df), " rows)")
 
-## ------------------------- facet ordering ----------------------------
+
 lvl <- params$label[match(c("aprmay", "mayjun", "junjul"), params$transition)]
 lvl <- lvl[!is.na(lvl)]
 surface_df$label <- factor(surface_df$label, levels = lvl)
@@ -239,7 +211,7 @@ surface_df$Year <- factor(surface_df$Year, levels = years)
 points_df$Year  <- factor(points_df$Year,  levels = years)
 if (nrow(edges_df)) edges_df$Year <- factor(edges_df$Year, levels = years)
 
-## -------- collapse edge weight into 3 levels (Low/Medium/High) -------
+
 EDGE_LEVEL_LABELS <- c("Low", "Medium", "High")
 edge_level_key    <- EDGE_LEVEL_LABELS
 if (nrow(edges_df)) {
@@ -258,7 +230,6 @@ if (nrow(edges_df)) {
   }
 }
 
-## ------------------------------- Plot --------------------------------
 fill_limits <- if (is.na(MAX_SURFACE_P)) c(0, max(surface_df$p, na.rm = TRUE)) else
                c(0, MAX_SURFACE_P)
 panel_fill  <- if (SHOW_SURFACE) "grey95" else "white"
