@@ -17,8 +17,7 @@ library(CBPS)
 library(twangContinuous)
 
 
-df <- read.csv(".../pred_cost_June_github.csv", check.names=FALSE)
-
+df <- read.csv(".../Powdery_spillover_github.csv", check.names=FALSE)
 
 df_v1 <- subset(df, select=c('Year','Susceptibility to R6 Strains',
                              'Susceptibility to non-R6 Strains',
@@ -87,13 +86,40 @@ df_v1$Mixture_in_May <- as.numeric(df_v1$Mixture_in_May)
 df_v1$Mixture_in_June <- as.numeric(df_v1$Mixture_in_June)
 df_v1$Mixture_in_July <- as.numeric(df_v1$Mixture_in_July)
 
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_1 = ifelse(Susceptibility_to_R6_strains=="1",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_2 = ifelse(Susceptibility_to_R6_strains=="2",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_3 = ifelse(Susceptibility_to_R6_strains=="3",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_4 = ifelse(Susceptibility_to_R6_strains=="4",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_5 = ifelse(Susceptibility_to_R6_strains=="5",1,0))
+
+df_v1 <- mutate(df_v1, Susceptibility_to_non_R6_strains_1 = ifelse(Susceptibility_to_non_R6_strains=="1",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_non_R6_strains_2 = ifelse(Susceptibility_to_non_R6_strains=="2",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_non_R6_strains_3 = ifelse(Susceptibility_to_non_R6_strains=="3",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_non_R6_strains_4 = ifelse(Susceptibility_to_non_R6_strains=="4",1,0))
+
+df_v1 <- mutate(df_v1, Initial_Strain_1 = ifelse(Initial_Strain=="1",1,0))
+df_v1 <- mutate(df_v1, Initial_Strain_2 = ifelse(Initial_Strain=="2",1,0))
+
+df_v1 <- mutate(df_v1, Pruning_2 = ifelse(Pruning=="2",1,0))
+df_v1 <- mutate(df_v1, Pruning_3 = ifelse(Pruning=="3",1,0))
+df_v1 <- mutate(df_v1, Pruning_4 = ifelse(Pruning=="4",1,0))
+df_v1 <- mutate(df_v1, Pruning_5 = ifelse(Pruning=="5",1,0))
+
+df_v1 <- mutate(df_v1, Quadrant_NW = ifelse(Quadrant=="NW",1,0))
+df_v1 <- mutate(df_v1, Quadrant_SE = ifelse(Quadrant=="SE",1,0))
+df_v1 <- mutate(df_v1, Quadrant_SW = ifelse(Quadrant=="SW",1,0))
+
+
+
 # Monthly costs
 # No DT
 
 # June_cost
-test.mod <- ps.cont(Mildew_incidence_in_May~ Susceptibility_to_R6_strains+Susceptibility_to_non_R6_strains+
-                      Flag_shoot_incidence+Pruning+Initial_Strain+
-                      Quadrant+Synthetic_in_May+Nonsynthetic_in_May, data = df_v1,
+test.mod <- ps.cont(Mildew_incidence_in_May~ Susceptibility_to_R6_strains_1+Susceptibility_to_R6_strains_2+Susceptibility_to_R6_strains_3+Susceptibility_to_R6_strains_4+Susceptibility_to_R6_strains_5 +
+                      Susceptibility_to_non_R6_strains_1+Susceptibility_to_non_R6_strains_2+Susceptibility_to_non_R6_strains_3+Susceptibility_to_non_R6_strains_4 +
+                      Flag_shoot_incidence+Pruning_2+Pruning_3+Pruning_4+Pruning_5 +
+                      Initial_Strain_1+Initial_Strain_2 +
+                      Quadrant_NW+Quadrant_SW+Quadrant_SE +Synthetic_in_May+Nonsynthetic_in_May, data = df_v1,
                     n.trees = 500,
                     shrinkage = 0.01,
                     interaction.depth = 3,
@@ -138,14 +164,13 @@ pred_data$se <- predict(outcome.model, newdata = pred_data, type = "response", s
 pred_data$lower <- pred_data$pred - 1.96*pred_data$se
 pred_data$upper <- pred_data$pred + 1.96*pred_data$se
 
-# Export to CSV
-write.csv(pred_data, "pred_cost_noDT_June.csv", row.names = FALSE)
-
 
 # July
-test.mod <- ps.cont(Mildew_incidence_in_June~ Susceptibility_to_R6_strains+Susceptibility_to_non_R6_strains+
-                      Flag_shoot_incidence+Pruning+Initial_Strain+
-                      Quadrant+Synthetic_in_June+Nonsynthetic_in_June+Mixture_in_June, data = df_v1,
+test.mod <- ps.cont(Mildew_incidence_in_June~ Susceptibility_to_R6_strains_1+Susceptibility_to_R6_strains_2+Susceptibility_to_R6_strains_3+Susceptibility_to_R6_strains_4+Susceptibility_to_R6_strains_5 +
+                      Susceptibility_to_non_R6_strains_1+Susceptibility_to_non_R6_strains_2+Susceptibility_to_non_R6_strains_3+Susceptibility_to_non_R6_strains_4 +
+                      Flag_shoot_incidence+Pruning_2+Pruning_3+Pruning_4+Pruning_5 +
+                      Initial_Strain_1+Initial_Strain_2 +
+                      Quadrant_NW+Quadrant_SW+Quadrant_SE + Synthetic_in_June+Nonsynthetic_in_June+Mixture_in_June, data = df_v1,
                     n.trees = 500,
                     shrinkage = 0.01,
                     interaction.depth = 3,
@@ -176,7 +201,7 @@ marginal_effects <- margins(outcome.model)
 # View results
 summary(marginal_effects)
 
-# Predict log-odds for new data
+# Predict for new data
 predicted <- predict(outcome.model, type = "response")
 
 
@@ -190,16 +215,15 @@ pred_data$se <- predict(outcome.model, newdata = pred_data, type = "response", s
 pred_data$lower <- pred_data$pred - 1.96*pred_data$se
 pred_data$upper <- pred_data$pred + 1.96*pred_data$se
 
-# Export to CSV
-write.csv(pred_data, "pred_cost_noDT_July.csv", row.names = FALSE)
-
 
 # With DT
 # June
-test.mod <- ps.cont(Mildew_incidence_in_May~ Susceptibility_to_R6_strains+Susceptibility_to_non_R6_strains+
-                      Flag_shoot_incidence+Pruning+Initial_Strain+
+test.mod <- ps.cont(Mildew_incidence_in_May~ Susceptibility_to_R6_strains_1+Susceptibility_to_R6_strains_2+Susceptibility_to_R6_strains_3+Susceptibility_to_R6_strains_4+Susceptibility_to_R6_strains_5 +
+                      Susceptibility_to_non_R6_strains_1+Susceptibility_to_non_R6_strains_2+Susceptibility_to_non_R6_strains_3+Susceptibility_to_non_R6_strains_4 +
+                      Flag_shoot_incidence+Pruning_2+Pruning_3+Pruning_4+Pruning_5 +
+                      Initial_Strain_1+Initial_Strain_2 +
                       Degree_May_Jun+
-                      Quadrant+Synthetic_in_May+Nonsynthetic_in_May, data = df_v1,
+                      Quadrant_NW+Quadrant_SW+Quadrant_SE +Synthetic_in_May+Nonsynthetic_in_May, data = df_v1,
                     n.trees = 500,
                     shrinkage = 0.01,
                     interaction.depth = 3,
@@ -245,13 +269,15 @@ pred_data$lower <- pred_data$pred - 1.96*pred_data$se
 pred_data$upper <- pred_data$pred + 1.96*pred_data$se
 
 # Export to CSV
-write.csv(pred_data, "pred_cost_withDT_June.csv", row.names = FALSE)
+write.csv(pred_data, "C:/Users/Jaeyoung.Hwang/Documents/pred_cost_withDT_June.csv", row.names = FALSE)
 
 # July
-test.mod <- ps.cont(Mildew_incidence_in_June~ Susceptibility_to_R6_strains+Susceptibility_to_non_R6_strains+
-                      Flag_shoot_incidence+Pruning+Initial_Strain+
+test.mod <- ps.cont(Mildew_incidence_in_June~ Susceptibility_to_R6_strains_1+Susceptibility_to_R6_strains_2+Susceptibility_to_R6_strains_3+Susceptibility_to_R6_strains_4+Susceptibility_to_R6_strains_5 +
+                      Susceptibility_to_non_R6_strains_1+Susceptibility_to_non_R6_strains_2+Susceptibility_to_non_R6_strains_3+Susceptibility_to_non_R6_strains_4 +
+                      Flag_shoot_incidence+Pruning_2+Pruning_3+Pruning_4+Pruning_5 +
+                      Initial_Strain_1+Initial_Strain_2 +
                       Degree_Jun_Jul+
-                      Quadrant+Synthetic_in_June+Nonsynthetic_in_June+Mixture_in_June, data = df_v1,
+                      Quadrant_NW+Quadrant_SW+Quadrant_SE +Synthetic_in_June+Nonsynthetic_in_June+Mixture_in_June, data = df_v1,
                     n.trees = 500,
                     shrinkage = 0.01,
                     interaction.depth = 3,
@@ -296,17 +322,15 @@ pred_data$se <- predict(outcome.model, newdata = pred_data, type = "response", s
 pred_data$lower <- pred_data$pred - 1.96*pred_data$se
 pred_data$upper <- pred_data$pred + 1.96*pred_data$se
 
-# Export to CSV
-write.csv(pred_data, "pred_cost_withDT_July.csv", row.names = FALSE)
-
-
 # Monthly active ingredients
 # No DT
 
 # June
-test.mod <- ps.cont(Mildew_incidence_in_May~ Susceptibility_to_R6_strains+Susceptibility_to_non_R6_strains+
-                      Flag_shoot_incidence+Pruning+Initial_Strain+
-                      Quadrant+Synthetic_in_May+Nonsynthetic_in_May, data = df_v1,
+test.mod <- ps.cont(Mildew_incidence_in_May~ Susceptibility_to_R6_strains_1+Susceptibility_to_R6_strains_2+Susceptibility_to_R6_strains_3+Susceptibility_to_R6_strains_4+Susceptibility_to_R6_strains_5 +
+                      Susceptibility_to_non_R6_strains_1+Susceptibility_to_non_R6_strains_2+Susceptibility_to_non_R6_strains_3+Susceptibility_to_non_R6_strains_4 +
+                      Flag_shoot_incidence+Pruning_2+Pruning_3+Pruning_4+Pruning_5 +
+                      Initial_Strain_1+Initial_Strain_2 +
+                      Quadrant_NW+Quadrant_SW+Quadrant_SE +Synthetic_in_May+Nonsynthetic_in_May, data = df_v1,
                     n.trees = 500,
                     shrinkage = 0.01,
                     interaction.depth = 3,
@@ -351,13 +375,12 @@ pred_data$se <- predict(outcome.model, newdata = pred_data, type = "response", s
 pred_data$lower <- pred_data$pred - 1.96*pred_data$se
 pred_data$upper <- pred_data$pred + 1.96*pred_data$se
 
-# Export to CSV
-write.csv(pred_data, "pred_ingredient_noDT_June.csv", row.names = FALSE)
-
 # July
-test.mod <- ps.cont(Mildew_incidence_in_June~ Susceptibility_to_R6_strains+Susceptibility_to_non_R6_strains+
-                      Flag_shoot_incidence+Pruning+Initial_Strain+
-                      Quadrant+Synthetic_in_June+Nonsynthetic_in_June+Mixture_in_June, data = df_v1,
+test.mod <- ps.cont(Mildew_incidence_in_June~ Susceptibility_to_R6_strains_1+Susceptibility_to_R6_strains_2+Susceptibility_to_R6_strains_3+Susceptibility_to_R6_strains_4+Susceptibility_to_R6_strains_5 +
+                      Susceptibility_to_non_R6_strains_1+Susceptibility_to_non_R6_strains_2+Susceptibility_to_non_R6_strains_3+Susceptibility_to_non_R6_strains_4 +
+                      Flag_shoot_incidence+Pruning_2+Pruning_3+Pruning_4+Pruning_5 +
+                      Initial_Strain_1+Initial_Strain_2 +
+                      Quadrant_NW+Quadrant_SW+Quadrant_SE +Synthetic_in_June+Nonsynthetic_in_June+Mixture_in_June, data = df_v1,
                     n.trees = 500,
                     shrinkage = 0.01,
                     interaction.depth = 3,
@@ -401,17 +424,15 @@ pred_data$pred <- predict(outcome.model, newdata = pred_data, type = "response")
 pred_data$se <- predict(outcome.model, newdata = pred_data, type = "response", se.fit = TRUE)
 pred_data$lower <- pred_data$pred - 1.96*pred_data$se
 pred_data$upper <- pred_data$pred + 1.96*pred_data$se
-
-# Export to CSV
-write.csv(pred_data, "pred_ingredient_noDT_July.csv", row.names = FALSE)
-
 
 # With DT
 # June
-test.mod <- ps.cont(Mildew_incidence_in_May~ Susceptibility_to_R6_strains+Susceptibility_to_non_R6_strains+
-                      Flag_shoot_incidence+Pruning+Initial_Strain+
+test.mod <- ps.cont(Mildew_incidence_in_May~ Susceptibility_to_R6_strains_1+Susceptibility_to_R6_strains_2+Susceptibility_to_R6_strains_3+Susceptibility_to_R6_strains_4+Susceptibility_to_R6_strains_5 +
+                      Susceptibility_to_non_R6_strains_1+Susceptibility_to_non_R6_strains_2+Susceptibility_to_non_R6_strains_3+Susceptibility_to_non_R6_strains_4 +
+                      Flag_shoot_incidence+Pruning_2+Pruning_3+Pruning_4+Pruning_5 +
+                      Initial_Strain_1+Initial_Strain_2 +
                       Degree_May_Jun+
-                      Quadrant+Synthetic_in_May+Nonsynthetic_in_May, data = df_v1,
+                      Quadrant_NW+Quadrant_SW+Quadrant_SE +Synthetic_in_May+Nonsynthetic_in_May, data = df_v1,
                     n.trees = 500,
                     shrinkage = 0.01,
                     interaction.depth = 3,
@@ -457,16 +478,13 @@ pred_data$lower <- pred_data$pred - 1.96*pred_data$se
 pred_data$upper <- pred_data$pred + 1.96*pred_data$se
 
 
-# Export to CSV
-write.csv(pred_data, "pred_ingredient_withDT_June.csv", row.names = FALSE)
-
-
-
 # July
-test.mod <- ps.cont(Mildew_incidence_in_June~ Susceptibility_to_R6_strains+Susceptibility_to_non_R6_strains+
-                      Flag_shoot_incidence+Pruning+Initial_Strain+
+test.mod <- ps.cont(Mildew_incidence_in_June~ Susceptibility_to_R6_strains_1+Susceptibility_to_R6_strains_2+Susceptibility_to_R6_strains_3+Susceptibility_to_R6_strains_4+Susceptibility_to_R6_strains_5 +
+                      Susceptibility_to_non_R6_strains_1+Susceptibility_to_non_R6_strains_2+Susceptibility_to_non_R6_strains_3+Susceptibility_to_non_R6_strains_4 +
+                      Flag_shoot_incidence+Pruning_2+Pruning_3+Pruning_4+Pruning_5 +
+                      Initial_Strain_1+Initial_Strain_2 +
                       Degree_Jun_Jul+
-                      Quadrant+Synthetic_in_June+Nonsynthetic_in_June+Mixture_in_June, data = df_v1,
+                      Quadrant_NW+Quadrant_SW+Quadrant_SE +Synthetic_in_June+Nonsynthetic_in_June+Mixture_in_June, data = df_v1,
                     n.trees = 500,
                     shrinkage = 0.01,
                     interaction.depth = 3,
@@ -510,6 +528,3 @@ pred_data$pred <- predict(outcome.model, newdata = pred_data, type = "response")
 pred_data$se <- predict(outcome.model, newdata = pred_data, type = "response", se.fit = TRUE)
 pred_data$lower <- pred_data$pred - 1.96*pred_data$se
 pred_data$upper <- pred_data$pred + 1.96*pred_data$se
-
-# Export to CSV
-write.csv(pred_data, "pred_ingredient_withDT_July.csv", row.names = FALSE)
