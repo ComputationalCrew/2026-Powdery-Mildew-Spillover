@@ -105,7 +105,7 @@ run_one <- function(k) {
     ct  <- summary(om)$coefficients["Mildew_incidence_in_May", ]   # design-based coef = marginal effect
     mg  <- summary(margins(om))                                    # margins AME (equals the slope here)
     mr  <- mg[mg$factor == "Mildew_incidence_in_May", ]
-    pred <- as.numeric(predict(om, newdata = pred_grid, type = "response"))   # CHANGED: predicted values, one per mildew level
+    pred <- as.numeric(predict(om, newdata = pred_grid, type = "response"))   
     list(res = data.frame(draw = k, AME = mr$AME, AME_SE = mr$SE, AME_p = mr$p,
                           AME_lower = mr$lower, AME_upper = mr$upper,
                           svyglm_coef = ct[["Estimate"]], svyglm_SE = ct[["Std. Error"]],
