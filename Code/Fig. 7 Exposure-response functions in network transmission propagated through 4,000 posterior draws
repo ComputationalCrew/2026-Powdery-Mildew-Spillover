@@ -1,0 +1,286 @@
+library(magrittr)
+library(dplyr)
+library(ggplot2)
+library(psych)
+library(corrr)
+library(tidyverse)
+library(gridExtra)
+library(rsample)
+library(stargazer)
+library(skimr)
+library(CausalGPS)
+library(devtools)
+library(CBPS)
+library(lattice)
+library(MASS)
+require(pscl)
+library(lmtest)
+library(SuperLearner)
+
+
+# load data
+df  <- read.csv(".../Powdery_spillover_github.csv", check.names = FALSE)
+dc1 <- read.csv(".../in_centrality_jun_kmh.csv", check.names = FALSE)
+
+dc1 <- dc1[, 1:4002]
+names(dc1) <- c("Field ID", "Year", paste0("dc1_spec", 1:4000))
+
+
+# merge
+df <- merge(df, dc1, by = c("Field ID", "Year"), all.x = TRUE)
+
+stopifnot(nrow(df) == 464)                        # no row duplication
+stopifnot(!anyNA(df[, paste0("dc1_spec", 1:4000)]))  # every field matched
+
+
+# build analysis frame
+df_v1 <- subset(df, select = c('Year','Susceptibility to R6 Strains',
+                               'Susceptibility to non-R6 Strains',
+                               'DiseaseinApril','DiseaseinMay','DiseaseinJune','DiseaseinJuly',
+                               'Flag shoot incidence','Pruning Quality Final',
+                               'Initial Strain','Monthly_cost_June','Monthly_cost_July',
+                               'Monthly_ingredient_June','Monthly_ingredient_July',
+                               'Quadrant','SyntheticinApril','SyntheticinMay',
+                               'SyntheticinJune','SyntheticinJuly',
+                               'NonsyntheticinApril','NonsyntheticinMay',
+                               'NonsyntheticinJune','NonsyntheticinJuly',
+                               'MixtureinApril','MixtureinMay','MixtureinJune','MixtureinJuly',
+                               paste0("dc1_spec", 1:4000)))
+
+colnames(df_v1) <- c('Year','Susceptibility_to_R6_strains','Susceptibility_to_non_R6_strains',
+                     'Mildew_incidence_in_April','Mildew_incidence_in_May',
+                     'Mildew_incidence_in_June','Mildew_incidence_in_July',
+                     'Flag_shoot_incidence','Pruning','Initial_Strain',
+                     'Monthly_cost_June','Monthly_cost_July',
+                     'Monthly_ingredient_June','Monthly_ingredient_July','Quadrant',
+                     'Synthetic_in_April','Synthetic_in_May','Synthetic_in_June','Synthetic_in_July',
+                     'Nonsynthetic_in_April','Nonsynthetic_in_May','Nonsynthetic_in_June','Nonsynthetic_in_July',
+                     'Mixture_in_April','Mixture_in_May','Mixture_in_June','Mixture_in_July',
+                     paste0("dc1_spec", 1:4000))
+
+
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_1 = ifelse(Susceptibility_to_R6_strains=="1",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_2 = ifelse(Susceptibility_to_R6_strains=="2",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_3 = ifelse(Susceptibility_to_R6_strains=="3",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_4 = ifelse(Susceptibility_to_R6_strains=="4",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_5 = ifelse(Susceptibility_to_R6_strains=="5",1,0))
+
+df_v1 <- mutate(df_v1, Susceptibility_to_non_R6_strains_1 = ifelse(Susceptibility_to_non_R6_strains=="1",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_non_R6_strains_2 = ifelse(Susceptibility_to_non_R6_strains=="2",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_non_R6_strains_3 = ifelse(Susceptibility_to_non_R6_strains=="3",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_non_R6_strains_4 = ifelse(Susceptibility_to_non_R6_strains=="4",1,0))
+
+df_v1 <- mutate(df_v1, Initial_Strain_1 = ifelse(Initial_Strain=="1",1,0))
+df_v1 <- mutate(df_v1, Initial_Strain_2 = ifelse(Initial_Strain=="2",1,0))
+
+df_v1 <- mutate(df_v1, Pruning_2 = ifelse(Pruning=="2",1,0))
+df_v1 <- mutate(df_v1, Pruning_3 = ifelse(Pruning=="3",1,0))
+df_v1 <- mutate(df_v1, Pruning_4 = ifelse(Pruning=="4",1,0))
+df_v1 <- mutate(df_v1, Pruning_5 = ifelse(Pruning=="5",1,0))
+
+df_v1 <- mutate(df_v1, Quadrant_NW = ifelse(Quadrant=="NW",1,0))
+df_v1 <- mutate(df_v1, Quadrant_SE = ifelse(Quadrant=="SE",1,0))
+df_v1 <- mutate(df_v1, Quadrant_SW = ifelse(Quadrant=="SW",1,0))
+
+# types
+fac <- c('Year','Susceptibility_to_R6_strains','Susceptibility_to_non_R6_strains',
+         'Pruning','Initial_Strain','Quadrant')
+df_v1[fac] <- lapply(df_v1[fac], as.factor)
+
+num <- setdiff(names(df_v1), fac)
+df_v1[num] <- lapply(df_v1[num], as.numeric)
+
+df_v1$id <- seq_len(nrow(df_v1))
+
+
+# SuperLearner wrapper + model spec
+m_xgboost <- function(nthread = 1, ntrees = 1000, shrinkage = 0.3, max_depth = 5, ...) {
+  SuperLearner::SL.xgboost(nthread = nthread, ntrees = ntrees,
+                           shrinkage = shrinkage, max_depth = max_depth, ...)
+}
+
+covs <- c("Susceptibility_to_R6_strains_1","Susceptibility_to_R6_strains_2",
+          "Susceptibility_to_R6_strains_3","Susceptibility_to_R6_strains_4",
+          "Susceptibility_to_R6_strains_5","Susceptibility_to_non_R6_strains_1",
+          "Susceptibility_to_non_R6_strains_2","Susceptibility_to_non_R6_strains_3",
+          "Susceptibility_to_non_R6_strains_4",
+          "Flag_shoot_incidence", "Pruning_2","Pruning_3",
+          "Pruning_4","Pruning_5","Initial_Strain_1","Initial_Strain_2",
+          "Degree_May_Jun", "Quadrant_NW","Quadrant_SE","Quadrant_SW",
+          "Synthetic_in_May", "Nonsynthetic_in_May")
+
+f_gps <- Mildew_incidence_in_May ~ Susceptibility_to_R6_strains_1+Susceptibility_to_R6_strains_2+Susceptibility_to_R6_strains_3+Susceptibility_to_R6_strains_4+Susceptibility_to_R6_strains_5 +
+  Susceptibility_to_non_R6_strains_1+Susceptibility_to_non_R6_strains_2+Susceptibility_to_non_R6_strains_3+Susceptibility_to_non_R6_strains_4 +
+  Flag_shoot_incidence+Pruning_2+Pruning_3+Pruning_4+Pruning_5 +
+  Initial_Strain_1+Initial_Strain_2 +
+  Degree_May_Jun+
+  Quadrant_NW+Quadrant_SW+Quadrant_SE +
+  Synthetic_in_May+Nonsynthetic_in_May
+
+# seed & design grid
+MASTER_SEED <- 2024
+N_SEEDS     <- 1
+
+set.seed(MASTER_SEED)
+seeds <- sample.int(1e6, N_SEEDS)
+seeds
+
+grid <- expand.grid(spec = 3801:4000, seed = seeds)
+
+w_vals <- seq(0, 0.38, 0.02)   # exposure grid the erf is evaluated on
+
+# erf output: rows = exposure grid points, cols = one fit (spec/seed)
+y_all <- matrix(NA_real_, nrow = length(w_vals), ncol = nrow(grid))
+colnames(y_all) <- paste0("spec", grid$spec, "_seed", grid$seed)
+
+
+# step 3 balance diagnostics: one row per (spec, seed)
+step3_median_abs_corr <- rep(NA_real_, nrow(grid))
+step3_mean_abs_corr   <- rep(NA_real_, nrow(grid))
+step3_max_abs_corr    <- rep(NA_real_, nrow(grid))
+step3_pass_pkg        <- rep(NA,        nrow(grid))   # CausalGPS pass/fail flag
+
+COVAR_BL_TRS <- 0.3   # balance threshold (compared against the median abs corr)
+
+# --- fix (2): read the balance stats from the exact slots you specified,
+# with light fallbacks for CausalGPS version drift.
+#   median abs corr : pp[["params"]][["adjusted_corr_results"]][["median_absolute_corr"]]
+#   pass/fail flag  : pp[["params"]][["passed_covar_test"]]
+get_step3_stats <- function(pp, trs = COVAR_BL_TRS) {
+  out <- list(median = NA_real_, mean = NA_real_, max = NA_real_, pass = NA)
+
+  # ---- median / mean / max absolute correlation ----
+  adj <- pp[["params"]][["adjusted_corr_results"]]
+  if (is.null(adj)) adj <- pp[["adjusted_corr_results"]]          # fallback
+  if (!is.null(adj)) {
+    if (!is.null(adj[["median_absolute_corr"]]))  out$median <- as.numeric(adj[["median_absolute_corr"]])
+    if (!is.null(adj[["mean_absolute_corr"]]))    out$mean   <- as.numeric(adj[["mean_absolute_corr"]])
+    if (!is.null(adj[["maximal_absolute_corr"]])) out$max    <- as.numeric(adj[["maximal_absolute_corr"]])
+    # some versions only expose the per-covariate vector; derive from it
+    if (is.na(out$median) && !is.null(adj[["absolute_corr"]])) {
+      v <- as.numeric(adj[["absolute_corr"]])
+      out$median <- stats::median(v, na.rm = TRUE)
+      out$mean   <- mean(v, na.rm = TRUE)
+      out$max    <- max(v,  na.rm = TRUE)
+    }
+  }
+
+  # ---- package pass/fail flag ----
+  pass <- pp[["params"]][["passed_covar_test"]]
+  if (is.null(pass)) pass <- pp[["passed_covar_test"]]            # fallback
+  if (!is.null(pass)) out$pass <- as.logical(pass)
+  # last resort: derive from the median vs the threshold
+  if (is.na(out$pass) && !is.na(out$median)) out$pass <- out$median <= trs
+
+  out
+}
+
+
+# main loop: one full CausalGPS pipeline per (spec, seed)
+
+for (i in seq_len(nrow(grid))) {
+
+  k <- grid$spec[i]     # which centrality spec 
+  s <- grid$seed[i]     # random seed for this fit
+  message("fit ", i, "/", nrow(grid), "  spec ", k, "  seed ", s)
+
+  set.seed(s)
+
+  # swap in this spec's two centrality columns
+  d_k <- df_v1
+  d_k$Degree_May_Jun <- df_v1[[paste0("dc1_spec", k)]]
+
+  res <- tryCatch({
+
+    # --- step 1: generalized propensity score ---
+    gps_k <- estimate_gps(.data       = d_k,
+                          .formula    = f_gps,
+                          sl_lib      = c("m_xgboost"),
+                          gps_density = "kernel")
+
+    # --- step 2: counter-weights ---
+    cw_k <- compute_counter_weight(gps_obj  = gps_k,
+                                   ci_appr  = "weighting",
+                                   bin_seq  = NULL,
+                                   dist_measure = "l1",
+                                   delta_n  = 0.02,
+                                   scale    = 0.5,
+                                   use_cov_transform = TRUE,
+                                   transformers = list("pow2","pow3","abs","scale"),
+                                   exposure_trim_qtls = c(0.01, 0.99),
+                                   sl_lib   = c("m_xgboost"),
+                                   max_attempt = 4,
+                                   nthread  = 1)
+
+    # --- step 3: pseudo-population (covariate balance) ---
+    pp_k <- generate_pseudo_pop(.data = d_k,
+                                cw_obj = cw_k,
+                                covariate_col_names = covs,
+                                covar_bl_trs      = COVAR_BL_TRS,
+                                covar_bl_trs_type = "median",
+                                covar_bl_method   = "absolute")
+
+    # --- record step 3 balance test result for this fit ---
+    st <- get_step3_stats(pp_k, COVAR_BL_TRS)
+
+    # --- step 4: exposure-response function ---
+    erf_k <- estimate_erf(.data    = pp_k$.data,
+                          .formula = Monthly_cost_June ~ Mildew_incidence_in_May,
+                          weights_col_name = "counter_weight",
+                          model_type = "nonparametric",
+                          w_vals   = w_vals,
+                          bw_seq   = seq(0.2, 2, 0.2),
+                          kernel_appr = "kernsmooth")
+
+    # return both the erf curve and the balance stats
+    list(y = erf_k[[".data_prediction"]][["y_pred"]], stats = st)
+
+  }, error = function(e) {
+    warning("spec ", k, " seed ", s, " failed: ", conditionMessage(e))
+    list(y = rep(NA_real_, length(w_vals)),
+         stats = list(median = NA_real_, mean = NA_real_, max = NA_real_, pass = NA))
+  })
+
+  # store erf curve
+  y_all[, i] <- res$y
+
+  # store step 3 balance diagnostics
+  step3_median_abs_corr[i] <- res$stats$median
+  step3_mean_abs_corr[i]   <- res$stats$mean
+  step3_max_abs_corr[i]    <- res$stats$max
+  step3_pass_pkg[i]        <- res$stats$pass
+}
+
+
+# console summary
+cat("\nConverged fits:", sum(colSums(!is.na(y_all)) > 0), "/", nrow(grid), "\n")
+summary(y_all)
+
+
+# output 1 of 2 : covariate balance test  (step 3: pseudo-population)
+balance_tbl <- data.frame(
+  spec                 = grid$spec,
+  seed                 = grid$seed,
+  covar_bl_trs         = COVAR_BL_TRS,
+  covar_bl_trs_type    = "median",
+  median_absolute_corr = step3_median_abs_corr,   # <- the balance statistic
+  mean_absolute_corr   = step3_mean_abs_corr,      # (reference)
+  max_absolute_corr    = step3_max_abs_corr,       # (reference)
+  passed_covar_test    = step3_pass_pkg,           # <- pass/fail flag (TRUE/FALSE)
+  stringsAsFactors     = FALSE
+)
+
+write.csv(balance_tbl, "C:/Users/Jaeyoung.Hwang/Documents/covariate_balance_test_jun_cost_38014000.csv", row.names = FALSE)
+
+
+# output 2 of 2 : exposure-response function keep only fits that produced a complete erf curve (no missing y_pred).
+complete_cols <- colSums(is.na(y_all)) == 0
+
+erf_out <- data.frame(w_val = w_vals,
+                      y_all[, complete_cols, drop = FALSE],
+
+This is a code for the effect of disease incidence in May on Monthly cost June. Other outcomes should be similar. 
+                      check.names = FALSE)
+
+write.csv(erf_out, "C:/Users/Jaeyoung.Hwang/Documents/exposure_response_function_jun_cost_38014000.csv", row.names = FALSE)
+
