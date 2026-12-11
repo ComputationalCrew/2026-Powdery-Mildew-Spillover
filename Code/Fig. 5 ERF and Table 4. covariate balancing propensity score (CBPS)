@@ -1,0 +1,552 @@
+# Loading library
+library(magrittr) # needs to be run every time you start R and want to use %>%
+library(dplyr)    # alternatively, this also loads %>%
+library(ggplot2)
+library(psych)
+library(corrr)
+library(tidyverse)
+library(gridExtra)
+library(rsample)   # data splitting
+library(ggplot2)   # allows extension of visualizations
+library(dplyr)     # basic data transformation
+library(stargazer) #We have to library the package every time we use
+library(skimr)
+library("CausalGPS")
+library("devtools")
+library(CBPS)
+library(lattice)
+library(MASS)
+require(pscl) # alternatively can use package ZIM for zero-inflated models
+library(lmtest)
+
+df <- read.csv(".../Powdery_spillover_github.csv", check.names=FALSE)
+
+
+df_v1 <- subset(df, select=c('Year','Susceptibility to R6 Strains',
+                             'Susceptibility to non-R6 Strains',
+                             'DiseaseinApril','DiseaseinMay','DiseaseinJune','DiseaseinJuly',
+                             'Flag shoot incidence','Pruning Quality Final',
+                             'Initial Strain','Monthly_cost_June',
+                             'Monthly_cost_July','Monthly_ingredient_June',
+                             'Monthly_ingredient_July',
+                             'Weighted_dc_mayjun',
+                             'Weighted_dc_junjul',
+                             'Quadrant', 'SyntheticinApril',
+                             'SyntheticinMay','SyntheticinJune',
+                             'SyntheticinJuly','NonsyntheticinApril',
+                             'NonsyntheticinMay','NonsyntheticinJune',
+                             'NonsyntheticinJuly','MixtureinApril',
+                             'MixtureinMay','MixtureinJune',
+                             'MixtureinJuly'))
+
+colnames(df_v1) <- c('Year','Susceptibility_to_R6_strains',
+                     'Susceptibility_to_non_R6_strains',
+                     'Mildew_incidence_in_April','Mildew_incidence_in_May',
+                     'Mildew_incidence_in_June','Mildew_incidence_in_July',
+                     'Flag_shoot_incidence','Pruning',
+                     'Initial_Strain','Monthly_cost_June',
+                     'Monthly_cost_July','Monthly_ingredient_June',
+                     'Monthly_ingredient_July',
+                     'Degree_May_Jun',
+                     'Degree_Jun_Jul',
+                     'Quadrant',
+                     'Synthetic_in_April',
+                     'Synthetic_in_May','Synthetic_in_June',
+                     'Synthetic_in_July','Nonsynthetic_in_April',
+                     'Nonsynthetic_in_May','Nonsynthetic_in_June',
+                     'Nonsynthetic_in_July','Mixture_in_April',
+                     'Mixture_in_May','Mixture_in_June',
+                     'Mixture_in_July')
+
+
+df_v1$Year <- as.factor(df_v1$Year)
+df_v1$Susceptibility_to_R6_strains <- as.factor(df_v1$Susceptibility_to_R6_strains)
+df_v1$Susceptibility_to_non_R6_strains <- as.factor(df_v1$Susceptibility_to_non_R6_strains)
+df_v1$Pruning <- as.factor(df_v1$Pruning)
+df_v1$Initial_Strain <- as.factor(df_v1$Initial_Strain)
+df_v1$Quadrant <- as.factor(df_v1$Quadrant)
+df_v1$Mildew_incidence_in_April <- as.numeric(df_v1$Mildew_incidence_in_April)
+df_v1$Mildew_incidence_in_May <- as.numeric(df_v1$Mildew_incidence_in_May)
+df_v1$Mildew_incidence_in_June <- as.numeric(df_v1$Mildew_incidence_in_June)
+df_v1$Mildew_incidence_in_July <- as.numeric(df_v1$Mildew_incidence_in_July)
+df_v1$Flag_shoot_incidence <- as.numeric(df_v1$Flag_shoot_incidence)
+df_v1$Monthly_cost_June <- as.numeric(df_v1$Monthly_cost_June)
+df_v1$Monthly_cost_July <- as.numeric(df_v1$Monthly_cost_July)
+df_v1$Monthly_ingredient_June <- as.numeric(df_v1$Monthly_ingredient_June)
+df_v1$Monthly_ingredient_July <- as.numeric(df_v1$Monthly_ingredient_July)
+df_v1$Degree_May_Jun <- as.numeric(df_v1$Degree_May_Jun)
+df_v1$Degree_Jun_Jul <- as.numeric(df_v1$Degree_Jun_Jul)
+df_v1$Synthetic_in_April <- as.numeric(df_v1$Synthetic_in_April)
+df_v1$Synthetic_in_May <- as.numeric(df_v1$Synthetic_in_May)
+df_v1$Synthetic_in_June <- as.numeric(df_v1$Synthetic_in_June)
+df_v1$Synthetic_in_July <- as.numeric(df_v1$Synthetic_in_July)
+df_v1$Nonsynthetic_in_April <- as.numeric(df_v1$Nonsynthetic_in_April)
+df_v1$Nonsynthetic_in_May <- as.numeric(df_v1$Nonsynthetic_in_May)
+df_v1$Nonsynthetic_in_June <- as.numeric(df_v1$Nonsynthetic_in_June)
+df_v1$Nonsynthetic_in_July <- as.numeric(df_v1$Nonsynthetic_in_July)
+df_v1$Mixture_in_April <- as.numeric(df_v1$Mixture_in_April)
+df_v1$Mixture_in_May <- as.numeric(df_v1$Mixture_in_May)
+df_v1$Mixture_in_June <- as.numeric(df_v1$Mixture_in_June)
+df_v1$Mixture_in_July <- as.numeric(df_v1$Mixture_in_July)
+
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_1 = ifelse(Susceptibility_to_R6_strains=="1",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_2 = ifelse(Susceptibility_to_R6_strains=="2",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_3 = ifelse(Susceptibility_to_R6_strains=="3",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_4 = ifelse(Susceptibility_to_R6_strains=="4",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_5 = ifelse(Susceptibility_to_R6_strains=="5",1,0))
+
+df_v1 <- mutate(df_v1, Susceptibility_to_non_R6_strains_1 = ifelse(Susceptibility_to_non_R6_strains=="1",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_non_R6_strains_2 = ifelse(Susceptibility_to_non_R6_strains=="2",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_non_R6_strains_3 = ifelse(Susceptibility_to_non_R6_strains=="3",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_non_R6_strains_4 = ifelse(Susceptibility_to_non_R6_strains=="4",1,0))
+
+df_v1 <- mutate(df_v1, Initial_Strain_1 = ifelse(Initial_Strain=="1",1,0))
+df_v1 <- mutate(df_v1, Initial_Strain_2 = ifelse(Initial_Strain=="2",1,0))
+
+df_v1 <- mutate(df_v1, Pruning_2 = ifelse(Pruning=="2",1,0))
+df_v1 <- mutate(df_v1, Pruning_3 = ifelse(Pruning=="3",1,0))
+df_v1 <- mutate(df_v1, Pruning_4 = ifelse(Pruning=="4",1,0))
+df_v1 <- mutate(df_v1, Pruning_5 = ifelse(Pruning=="5",1,0))
+
+df_v1 <- mutate(df_v1, Quadrant_NW = ifelse(Quadrant=="NW",1,0))
+df_v1 <- mutate(df_v1, Quadrant_SE = ifelse(Quadrant=="SE",1,0))
+df_v1 <- mutate(df_v1, Quadrant_SW = ifelse(Quadrant=="SW",1,0))
+
+
+
+df_v1$id <- seq(464)
+
+set.seed(123)
+
+colnames(df_v1)
+
+
+#================================================
+# 1. Generating pseudo population 
+# Data weighted for matched to make the distribution of pre-exposure covariates 
+# align across different exposure levels = achieving covariate balance.)
+#================================================
+
+m_xgboost <- function(nthread = 1,
+                      ntrees = 1000,
+                      shrinkage = 0.3,
+                      max_depth = 5,
+                      ...) {SuperLearner::SL.xgboost(
+                        nthread = nthread,
+                        ntrees = ntrees,
+                        shrinkage=shrinkage,
+                        max_depth=max_depth,
+                        ...)}
+
+
+#================================================
+# Disease incidence in May
+#================================================
+
+
+data_with_gps <- estimate_gps(.data = df_v1,
+                              .formula = Mildew_incidence_in_May~ Susceptibility_to_R6_strains_1+Susceptibility_to_R6_strains_2+Susceptibility_to_R6_strains_3+Susceptibility_to_R6_strains_4+Susceptibility_to_R6_strains_5 +
+                                Susceptibility_to_non_R6_strains_1+Susceptibility_to_non_R6_strains_2+Susceptibility_to_non_R6_strains_3+Susceptibility_to_non_R6_strains_4 +
+                                Flag_shoot_incidence+Pruning_2+Pruning_3+Pruning_4+Pruning_5 +
+                                Initial_Strain_1+Initial_Strain_2 +
+                                Degree_May_Jun+
+                                Quadrant_NW+Quadrant_SW+Quadrant_SE +
+                                Synthetic_in_May+Nonsynthetic_in_May,
+                              sl_lib = c("m_xgboost"),
+                              gps_density = "kernel")
+
+
+
+cw_object_matching <- compute_counter_weight(gps_obj = data_with_gps,
+                                             ci_appr = "weighting",
+                                             bin_seq = NULL, 
+                                             dist_measure = "l1",
+                                             scale = 0.5,
+                                             use_cov_transform = TRUE,
+                                             transformers = list("pow2", "pow3", "abs", 
+                                                                 "scale"),
+                                             exposure_trim_qtls = c(0.01,0.99),
+                                             sl_lib = c("m_xgboost"),
+                                             max_attempt = 4,
+                                             dist_measure = "l1",
+                                             delta_n = 0.02,          # changed from 1 to 0.02
+                                             nthread = 1)
+
+
+pseudo_pop <- generate_pseudo_pop(.data = df_v1,
+                                  cw_obj = cw_object_matching,
+                                  covariate_col_names = c("Susceptibility_to_R6_strains_1","Susceptibility_to_R6_strains_2","Susceptibility_to_R6_strains_3","Susceptibility_to_R6_strains_4","Susceptibility_to_R6_strains_5", 
+                                                          "Susceptibility_to_non_R6_strains_1","Susceptibility_to_non_R6_strains_2","Susceptibility_to_non_R6_strains_3","Susceptibility_to_non_R6_strains_4", 
+                                                          "Flag_shoot_incidence", 
+                                                          "Pruning_2","Pruning_3","Pruning_4","Pruning_5",
+                                                          "Initial_Strain_1","Initial_Strain_2", 
+                                                          "Degree_May_Jun", "Quadrant_NW","Quadrant_SW","Quadrant_SE", 
+                                                          "Synthetic_in_May","Nonsynthetic_in_May"),
+                                  covar_bl_trs = 0.3,
+                                  covar_bl_trs_type = "median",
+                                  covar_bl_method = "absolute")
+
+
+plot(pseudo_pop, include_details = TRUE) + theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank(),
+                                                 panel.background = element_blank(), axis.line = element_line(colour = "black")) 
+
+
+# ERF
+# Annual costs
+erf_obj_nonparametric <- estimate_erf(.data = pseudo_pop$.data,
+                                      .formula = Monthly_cost_June ~ Mildew_incidence_in_May,
+                                      weights_col_name = "counter_weight",
+                                      model_type = "nonparametric",
+                                      w_vals = seq(0,0.38,0.02),
+                                      bw_seq = seq(0.2,2,0.2),
+                                      kernel_appr = "kernsmooth")
+
+
+erf_obj_nonparametric[[".data_prediction"]][["w_vals"]]
+
+erf_obj_nonparametric[[".data_prediction"]][["y_pred"]]
+
+
+
+# Active ingredients
+erf_obj_nonparametric <- estimate_erf(.data = pseudo_pop$.data,
+                                      .formula = Monthly_ingredient_June ~ Mildew_incidence_in_May,
+                                      weights_col_name = "counter_weight",
+                                      model_type = "nonparametric",
+                                      w_vals = seq(0,0.38,0.02),
+                                      bw_seq = seq(0.2,2,0.2),
+                                      kernel_appr = "kernsmooth")
+
+
+erf_obj_nonparametric[[".data_prediction"]][["w_vals"]]
+
+erf_obj_nonparametric[[".data_prediction"]][["y_pred"]]
+
+
+
+# Fit CBPS model
+cbps_model <- CBPS(Mildew_incidence_in_May ~ Susceptibility_to_R6_strains
+                   + Susceptibility_to_non_R6_strains+
+                     Flag_shoot_incidence+Pruning+
+                     Initial_Strain+Degree_May_Jun+ 
+                     Quadrant+Synthetic_in_May+
+                     Nonsynthetic_in_May,
+                   method = "exact", data = df_v1, ATT=TRUE)
+
+summary(cbps_model)
+
+
+# Without degree centrality
+
+m_xgboost <- function(nthread = 1,
+                      ntrees = 1000,
+                      shrinkage = 0.3,
+                      max_depth = 5,
+                      ...) {SuperLearner::SL.xgboost(
+                        nthread = nthread,
+                        ntrees = ntrees,
+                        shrinkage=shrinkage,
+                        max_depth=max_depth,
+                        ...)}
+
+
+data_with_gps <- estimate_gps(.data = df_v1,
+                              .formula = Mildew_incidence_in_May~ Susceptibility_to_R6_strains_1+Susceptibility_to_R6_strains_2+Susceptibility_to_R6_strains_3+Susceptibility_to_R6_strains_4+Susceptibility_to_R6_strains_5 +
+                                Susceptibility_to_non_R6_strains_1+Susceptibility_to_non_R6_strains_2+Susceptibility_to_non_R6_strains_3+Susceptibility_to_non_R6_strains_4 +
+                                Flag_shoot_incidence+Pruning_2+Pruning_3+Pruning_4+Pruning_5 +
+                                Initial_Strain_1+Initial_Strain_2 +
+                                Quadrant_NW+Quadrant_SW+Quadrant_SE +
+                                Synthetic_in_May+Nonsynthetic_in_May,
+                              sl_lib = c("m_xgboost"),
+                              gps_density = "kernel")
+
+
+
+cw_object_matching <- compute_counter_weight(gps_obj = data_with_gps,
+                                             ci_appr = "weighting",
+                                             bin_seq = NULL, 
+                                             dist_measure = "l1",
+                                             scale = 0.5,
+                                             use_cov_transform = TRUE,
+                                             transformers = list("pow2", "pow3", "abs", 
+                                                                 "scale"),
+                                             exposure_trim_qtls = c(0.01,0.99),
+                                             sl_lib = c("m_xgboost"),
+                                             max_attempt = 4,
+                                             dist_measure = "l1",
+                                             delta_n = 0.02,          # changed from 1 to 0.02
+                                             nthread = 1)
+
+
+
+pseudo_pop <- generate_pseudo_pop(.data = df_v1,
+                                  cw_obj = cw_object_matching,
+                                  covariate_col_names = c("Susceptibility_to_R6_strains_1","Susceptibility_to_R6_strains_2","Susceptibility_to_R6_strains_3","Susceptibility_to_R6_strains_4","Susceptibility_to_R6_strains_5", 
+                                                          "Susceptibility_to_non_R6_strains_1","Susceptibility_to_non_R6_strains_2","Susceptibility_to_non_R6_strains_3","Susceptibility_to_non_R6_strains_4", 
+                                                          "Flag_shoot_incidence", 
+                                                          "Pruning_2","Pruning_3","Pruning_4","Pruning_5",
+                                                          "Initial_Strain_1","Initial_Strain_2", 
+                                                          "Quadrant_NW","Quadrant_SW","Quadrant_SE", 
+                                                          "Synthetic_in_May","Nonsynthetic_in_May"),
+                                  covar_bl_trs = 0.3,
+                                  covar_bl_trs_type = "median",
+                                  covar_bl_method = "absolute")
+
+
+plot(pseudo_pop, include_details = TRUE) + theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank(),
+                                                 panel.background = element_blank(), axis.line = element_line(colour = "black")) 
+
+
+
+# ERF
+# Annual costs
+erf_obj_nonparametric <- estimate_erf(.data = pseudo_pop$.data,
+                                      .formula = Monthly_cost_June ~ Mildew_incidence_in_May,
+                                      weights_col_name = "counter_weight",
+                                      model_type = "nonparametric",
+                                      w_vals = seq(0,0.38,0.02),
+                                      bw_seq = seq(0.2,2,0.2),
+                                      kernel_appr = "kernsmooth")
+
+
+erf_obj_nonparametric[[".data_prediction"]][["w_vals"]]
+
+erf_obj_nonparametric[[".data_prediction"]][["y_pred"]]
+
+
+# Active ingredients
+erf_obj_nonparametric <- estimate_erf(.data = pseudo_pop$.data,
+                                      .formula = Monthly_ingredient_June ~ Mildew_incidence_in_May,
+                                      weights_col_name = "counter_weight",
+                                      model_type = "nonparametric",
+                                      w_vals = seq(0,0.38,0.02),
+                                      bw_seq = seq(0.2,2,0.2),
+                                      kernel_appr = "kernsmooth")
+
+
+erf_obj_nonparametric[[".data_prediction"]][["w_vals"]]
+
+erf_obj_nonparametric[[".data_prediction"]][["y_pred"]]
+
+
+
+# Fit CBPS model
+cbps_model <- CBPS(Mildew_incidence_in_May ~ Susceptibility_to_R6_strains
+                   + Susceptibility_to_non_R6_strains+
+                     Flag_shoot_incidence+Pruning+
+                     Initial_Strain+ 
+                     Quadrant+Synthetic_in_May+
+                     Nonsynthetic_in_May,
+                   method = "exact", data = df_v1, ATT=TRUE)
+
+summary(cbps_model)
+
+
+#================================================
+# Disease incidence in June
+#================================================
+
+
+m_xgboost <- function(nthread = 1,
+                      ntrees = 1000,
+                      shrinkage = 0.3,
+                      max_depth = 5,
+                      ...) {SuperLearner::SL.xgboost(
+                        nthread = nthread,
+                        ntrees = ntrees,
+                        shrinkage=shrinkage,
+                        max_depth=max_depth,
+                        ...)}
+
+
+data_with_gps <- estimate_gps(.data = df_v1,
+                              .formula = Mildew_incidence_in_June~ Susceptibility_to_R6_strains_1+Susceptibility_to_R6_strains_2+Susceptibility_to_R6_strains_3+Susceptibility_to_R6_strains_4+Susceptibility_to_R6_strains_5 +
+                                Susceptibility_to_non_R6_strains_1+Susceptibility_to_non_R6_strains_2+Susceptibility_to_non_R6_strains_3+Susceptibility_to_non_R6_strains_4 +
+                                Flag_shoot_incidence+Pruning_2+Pruning_3+Pruning_4+Pruning_5 +
+                                Initial_Strain_1+Initial_Strain_2 +
+                                Degree_Jun_Jul+
+                                Quadrant_NW+Quadrant_SW+Quadrant_SE +
+                                Synthetic_in_June+Nonsynthetic_in_June+Mixture_in_June,
+                              sl_lib = c("m_xgboost"),
+                              gps_density = "kernel")
+
+
+
+cw_object_matching <- compute_counter_weight(gps_obj = data_with_gps,
+                                             ci_appr = "weighting",
+                                             bin_seq = NULL, 
+                                             dist_measure = "l1",
+                                             scale = 0.5,
+                                             use_cov_transform = TRUE,
+                                             transformers = list("pow2", "pow3", "abs", 
+                                                                 "scale"),
+                                             exposure_trim_qtls = c(0.01,0.99),
+                                             sl_lib = c("m_xgboost"),
+                                             max_attempt = 4,
+                                             dist_measure = "l1",
+                                             delta_n = 0.02,          # changed from 1 to 0.02
+                                             nthread = 1)
+
+
+pseudo_pop <- generate_pseudo_pop(.data = df_v1,
+                                  cw_obj = cw_object_matching,
+                                  covariate_col_names = c("Susceptibility_to_R6_strains_1","Susceptibility_to_R6_strains_2","Susceptibility_to_R6_strains_3","Susceptibility_to_R6_strains_4","Susceptibility_to_R6_strains_5", 
+                                                          "Susceptibility_to_non_R6_strains_1","Susceptibility_to_non_R6_strains_2","Susceptibility_to_non_R6_strains_3","Susceptibility_to_non_R6_strains_4", 
+                                                          "Flag_shoot_incidence", 
+                                                          "Pruning_2","Pruning_3","Pruning_4","Pruning_5",
+                                                          "Initial_Strain_1","Initial_Strain_2",  
+                                                          "Degree_Jun_Jul", "Quadrant_NW","Quadrant_SW","Quadrant_SE", 
+                                                          "Synthetic_in_June", "Nonsynthetic_in_June",
+                                                          "Mixture_in_June"),
+                                  covar_bl_trs = 0.3,
+                                  covar_bl_trs_type = "median",
+                                  covar_bl_method = "absolute")
+
+
+plot(pseudo_pop, include_details = TRUE) + theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank(),
+                                                 panel.background = element_blank(), axis.line = element_line(colour = "black")) 
+
+
+# ERF
+# Annual costs
+erf_obj_nonparametric <- estimate_erf(.data = pseudo_pop$.data,
+                                      .formula = Monthly_cost_July ~ Mildew_incidence_in_June,
+                                      weights_col_name = "counter_weight",
+                                      model_type = "nonparametric",
+                                      w_vals = seq(0,1,0.05),
+                                      bw_seq = seq(0.2,2,0.2),
+                                      kernel_appr = "kernsmooth")
+
+
+
+erf_obj_nonparametric[[".data_prediction"]][["w_vals"]]
+
+erf_obj_nonparametric[[".data_prediction"]][["y_pred"]]
+
+
+# Active ingredients
+erf_obj_nonparametric <- estimate_erf(.data = pseudo_pop$.data,
+                                      .formula = Monthly_ingredient_July ~ Mildew_incidence_in_June,
+                                      weights_col_name = "counter_weight",
+                                      model_type = "nonparametric",
+                                      w_vals = seq(0,1,0.05),
+                                      bw_seq = seq(0.2,2,0.2),
+                                      kernel_appr = "kernsmooth")
+
+
+
+erf_obj_nonparametric[[".data_prediction"]][["w_vals"]]
+
+erf_obj_nonparametric[[".data_prediction"]][["y_pred"]]
+
+
+
+# Fit CBPS model
+cbps_model <- CBPS(Mildew_incidence_in_June~ Susceptibility_to_R6_strains+Susceptibility_to_non_R6_strains+
+                      Flag_shoot_incidence+Pruning+
+                      Initial_Strain+Degree_Jun_Jul+
+                     Quadrant+Synthetic_in_June+Nonsynthetic_in_June+Mixture_in_June,
+                   method = "exact", data = df_v1, ATT=TRUE)
+
+summary(cbps_model)
+
+# Without degree centrality
+
+
+m_xgboost <- function(nthread = 1,
+                      ntrees = 1000,
+                      shrinkage = 0.3,
+                      max_depth = 5,
+                      ...) {SuperLearner::SL.xgboost(
+                        nthread = nthread,
+                        ntrees = ntrees,
+                        shrinkage=shrinkage,
+                        max_depth=max_depth,
+                        ...)}
+
+data_with_gps <- estimate_gps(.data = df_v1,
+                              .formula = Mildew_incidence_in_June~ Susceptibility_to_R6_strains_1+Susceptibility_to_R6_strains_2+Susceptibility_to_R6_strains_3+Susceptibility_to_R6_strains_4+Susceptibility_to_R6_strains_5 +
+                                Susceptibility_to_non_R6_strains_1+Susceptibility_to_non_R6_strains_2+Susceptibility_to_non_R6_strains_3+Susceptibility_to_non_R6_strains_4 +
+                                Flag_shoot_incidence+Pruning_2+Pruning_3+Pruning_4+Pruning_5 +
+                                Initial_Strain_1+Initial_Strain_2 +
+                                Quadrant_NW+Quadrant_SW+Quadrant_SE +
+                                Synthetic_in_June+Nonsynthetic_in_June+Mixture_in_June,
+                              sl_lib = c("m_xgboost"),
+                              gps_density = "kernel")
+
+
+cw_object_matching <- compute_counter_weight(gps_obj = data_with_gps,
+                                             ci_appr = "weighting",
+                                             bin_seq = NULL, 
+                                             dist_measure = "l1",
+                                             scale = 0.5,
+                                             use_cov_transform = TRUE,
+                                             transformers = list("pow2", "pow3", "abs", 
+                                                                 "scale"),
+                                             exposure_trim_qtls = c(0.01,0.99),
+                                             sl_lib = c("m_xgboost"),
+                                             max_attempt = 4,
+                                             dist_measure = "l1",
+                                             delta_n = 0.02,          # changed from 1 to 0.02
+                                             nthread = 1)
+
+
+pseudo_pop <- generate_pseudo_pop(.data = df_v1,
+                                  cw_obj = cw_object_matching,
+                                  covariate_col_names = c("Susceptibility_to_R6_strains_1","Susceptibility_to_R6_strains_2","Susceptibility_to_R6_strains_3","Susceptibility_to_R6_strains_4","Susceptibility_to_R6_strains_5", 
+                                                          "Susceptibility_to_non_R6_strains_1","Susceptibility_to_non_R6_strains_2","Susceptibility_to_non_R6_strains_3","Susceptibility_to_non_R6_strains_4", 
+                                                          "Flag_shoot_incidence", 
+                                                          "Pruning_2","Pruning_3","Pruning_4","Pruning_5",
+                                                          "Initial_Strain_1","Initial_Strain_2",  
+                                                          "Quadrant_NW","Quadrant_SW","Quadrant_SE", 
+                                                          "Synthetic_in_June", "Nonsynthetic_in_June",
+                                                          "Mixture_in_June"),
+                                  covar_bl_trs = 0.3,
+                                  covar_bl_trs_type = "median",
+                                  covar_bl_method = "absolute")
+
+
+plot(pseudo_pop, include_details = TRUE) + theme(panel.grid.major = element_blank(), panel.grid.minor = element_blank(),
+                                                 panel.background = element_blank(), axis.line = element_line(colour = "black")) 
+
+
+
+# ERF
+# Annual costs
+erf_obj_nonparametric <- estimate_erf(.data = pseudo_pop$.data,
+                                      .formula = Monthly_cost_July ~ Mildew_incidence_in_June,
+                                      weights_col_name = "counter_weight",
+                                      model_type = "nonparametric",
+                                      w_vals = seq(0,1,0.05),
+                                      bw_seq = seq(0.2,2,0.2),
+                                      kernel_appr = "kernsmooth")
+
+
+erf_obj_nonparametric[[".data_prediction"]][["w_vals"]]
+
+erf_obj_nonparametric[[".data_prediction"]][["y_pred"]]
+
+
+# Active ingredients
+erf_obj_nonparametric <- estimate_erf(.data = pseudo_pop$.data,
+                                      .formula = Monthly_ingredient_July ~ Mildew_incidence_in_June,
+                                      weights_col_name = "counter_weight",
+                                      model_type = "nonparametric",
+                                      w_vals = seq(0,1,0.05),
+                                      bw_seq = seq(0.2,2,0.2),
+                                      kernel_appr = "kernsmooth")
+
+
+erf_obj_nonparametric[[".data_prediction"]][["w_vals"]]
+
+erf_obj_nonparametric[[".data_prediction"]][["y_pred"]]
+
+
+# Fit CBPS model
+cbps_model <- CBPS(Mildew_incidence_in_June~ Susceptibility_to_R6_strains+Susceptibility_to_non_R6_strains+
+                     Flag_shoot_incidence+Pruning+
+                     Initial_Strain+
+                     Quadrant+Synthetic_in_June+Nonsynthetic_in_June+Mixture_in_June,
+                   method = "exact", data = df_v1, ATT=TRUE)
+
+summary(cbps_model)
