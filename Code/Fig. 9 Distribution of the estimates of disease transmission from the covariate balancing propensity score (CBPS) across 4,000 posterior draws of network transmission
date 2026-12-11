@@ -1,0 +1,221 @@
+
+library(dplyr)
+library(CBPS)
+library(parallel)
+
+# ----------------------------- paths (edit) ----------------------------------
+data_dir   <- "..."
+main_file  <- file.path(data_dir, "Powdery_spillover_github.csv")
+draws_file <- file.path(data_dir, "in_centrality_jun_kmh.csv")  
+out_dir    <- data_dir
+
+use_parallel <- TRUE                     
+n_cores      <- max(1, detectCores() - 1)
+
+# ----------------------------- main data -------------------------------------
+df <- read.csv(main_file, check.names = FALSE)
+
+df_v1 <- subset(df, select = c('Year', 'Susceptibility to R6 Strains',
+                               'Susceptibility to non-R6 Strains',
+                               'DiseaseinApril', 'DiseaseinMay', 'DiseaseinJune', 'DiseaseinJuly',
+                               'Flag shoot incidence', 'Pruning Quality Final',
+                               'Initial Strain', 'Monthly_cost_June',
+                               'Monthly_cost_July', 'Monthly_ingredient_June',
+                               'Monthly_ingredient_July',
+                               'Weighted_dc_mayjun',
+                               'Weighted_dc_junjul',
+                               'Quadrant', 'SyntheticinApril',
+                               'SyntheticinMay', 'SyntheticinJune',
+                               'SyntheticinJuly', 'NonsyntheticinApril',
+                               'NonsyntheticinMay', 'NonsyntheticinJune',
+                               'NonsyntheticinJuly', 'MixtureinApril',
+                               'MixtureinMay', 'MixtureinJune',
+                               'MixtureinJuly'))
+
+colnames(df_v1) <- c('Year', 'Susceptibility_to_R6_strains',
+                     'Susceptibility_to_non_R6_strains',
+                     'Mildew_incidence_in_April', 'Mildew_incidence_in_May',
+                     'Mildew_incidence_in_June', 'Mildew_incidence_in_July',
+                     'Flag_shoot_incidence', 'Pruning',
+                     'Initial_Strain', 'Monthly_cost_June',
+                     'Monthly_cost_July', 'Monthly_ingredient_June',
+                     'Monthly_ingredient_July',
+                     'Degree_May_Jun',
+                     'Degree_Jun_Jul',
+                     'Quadrant',
+                     'Synthetic_in_April',
+                     'Synthetic_in_May', 'Synthetic_in_June',
+                     'Synthetic_in_July', 'Nonsynthetic_in_April',
+                     'Nonsynthetic_in_May', 'Nonsynthetic_in_June',
+                     'Nonsynthetic_in_July', 'Mixture_in_April',
+                     'Mixture_in_May', 'Mixture_in_June',
+                     'Mixture_in_July')
+
+factor_vars <- c('Year', 'Susceptibility_to_R6_strains',
+                 'Susceptibility_to_non_R6_strains', 'Pruning',
+                 'Initial_Strain', 'Quadrant')
+df_v1[factor_vars] <- lapply(df_v1[factor_vars], as.factor)
+
+numeric_vars <- setdiff(colnames(df_v1), factor_vars)
+df_v1[numeric_vars] <- lapply(df_v1[numeric_vars], as.numeric)
+
+df_v1$id <- seq_len(nrow(df_v1))
+
+# ----------------------------- posterior draws -------------------------------
+# Layout of in_centrality_jun_kmh.csv: one row per field-year (464 rows),
+# columns field_id, year, draw_1 ... draw_4000.
+draws <- read.csv(draws_file, check.names = FALSE)
+
+draw_cols <- grep("^draw_", colnames(draws), value = TRUE)
+draw_mat  <- as.matrix(draws[, draw_cols])
+storage.mode(draw_mat) <- "numeric"
+n_draws   <- ncol(draw_mat)
+
+cat("Draws file:", nrow(draw_mat), "rows x", n_draws, "draws\n")
+
+# --- alignment check ---------------------------------------------------------
+# The draws are attached to df_v1 BY ROW ORDER. This is only valid if both
+# files list the field-years in the same order, so check what can be checked.
+stopifnot(nrow(draw_mat) == nrow(df_v1))
+if (!all(as.character(df_v1$Year) == as.character(draws$year))) {
+  stop("Year in the main data and 'year' in the draws file do not line up row by row. ",
+       "Merge the two files on field id + year before running the loop.")
+}
+if (anyNA(draw_mat)) stop("Draws file contains missing values.")
+
+# ----------------------------- model -----------------------------------------
+cbps_formula <- Mildew_incidence_in_May ~ Susceptibility_to_R6_strains +
+  Susceptibility_to_non_R6_strains +
+  Flag_shoot_incidence + Pruning +
+  Initial_Strain + Degree_May_Jun +
+  Quadrant + Synthetic_in_May +
+  Nonsynthetic_in_May
+
+# Fit one CBPS model with Degree_May_Jun replaced by one posterior draw.
+# Returns estimates, standard errors and the convergence flag.
+fit_one_draw <- function(degree_draw, data, formula) {
+  data$Degree_May_Jun <- degree_draw
+  out <- tryCatch({
+    fit <- CBPS::CBPS(formula, method = "exact", data = data, ATT = TRUE)
+    cf  <- coef(fit)
+    nm  <- rownames(cf)
+    if (is.null(nm)) nm <- colnames(model.matrix(formula, data))
+    est <- setNames(as.numeric(cf), nm)
+    se  <- setNames(sqrt(diag(vcov(fit))), nm)
+    list(est = est, se = se, converged = isTRUE(fit$converged), error = NA_character_)
+  }, error = function(e) {
+    list(est = NULL, se = NULL, converged = FALSE, error = conditionMessage(e))
+  })
+  out
+}
+
+# Baseline fit with the original Degree_May_Jun (point-estimate network),
+# kept for comparison and to get the coefficient names.
+set.seed(123)
+base_fit   <- fit_one_draw(df_v1$Degree_May_Jun, df_v1, cbps_formula)
+if (is.null(base_fit$est)) stop("Baseline CBPS fit failed: ", base_fit$error)
+coef_names <- names(base_fit$est)
+print(round(cbind(Estimate = base_fit$est, SE = base_fit$se), 4))
+
+# ----------------------------- 4000 fits -------------------------------------
+draw_list <- lapply(seq_len(n_draws), function(d) draw_mat[, d])
+
+t0 <- Sys.time()
+if (use_parallel && n_cores > 1) {
+  cl <- makeCluster(n_cores)
+  clusterSetRNGStream(cl, 123)
+  clusterEvalQ(cl, library(CBPS))
+  results <- parLapply(cl, draw_list, fit_one_draw,
+                       data = df_v1, formula = cbps_formula)
+  stopCluster(cl)
+} else {
+  set.seed(123)
+  results <- vector("list", n_draws)
+  pb <- txtProgressBar(min = 0, max = n_draws, style = 3)
+  for (d in seq_len(n_draws)) {
+    results[[d]] <- fit_one_draw(draw_list[[d]], df_v1, cbps_formula)
+    setTxtProgressBar(pb, d)
+  }
+  close(pb)
+}
+cat("\nElapsed:", format(Sys.time() - t0), "\n")
+
+# ----------------------------- collect ---------------------------------------
+coef_all <- matrix(NA_real_, nrow = n_draws, ncol = length(coef_names),
+                   dimnames = list(draw_cols, coef_names))
+se_all    <- coef_all
+converged <- logical(n_draws)
+err_msg   <- rep(NA_character_, n_draws)
+
+for (d in seq_len(n_draws)) {
+  r <- results[[d]]
+  converged[d] <- r$converged
+  err_msg[d]   <- r$error
+  if (!is.null(r$est)) {
+    coef_all[d, names(r$est)] <- r$est
+    se_all[d, names(r$se)]    <- r$se
+  }
+}
+
+cat("Fits that errored:        ", sum(!is.na(err_msg)), "\n")
+cat("Fits flagged unconverged: ", sum(!converged & is.na(err_msg)), "\n")
+
+# ----------------------------- network coefficient ---------------------------
+degree_draws <- data.frame(
+  draw      = seq_len(n_draws),
+  estimate  = coef_all[, "Degree_May_Jun"],
+  se        = se_all[, "Degree_May_Jun"],
+  converged = converged
+)
+head(degree_draws)
+
+# ----------------------------- pooled summary --------------------------------
+# Between-draw spread = uncertainty coming from the network estimate.
+# Total variance combines it with the within-fit sampling variance
+# (Rubin's rules, treating the draws like multiple imputations).
+keep <- is.na(err_msg) & converged           # drop failed / unconverged fits
+D    <- sum(keep)
+
+est_mean    <- colMeans(coef_all[keep, , drop = FALSE])
+within_var  <- colMeans(se_all[keep, , drop = FALSE]^2)
+between_var <- apply(coef_all[keep, , drop = FALSE], 2, var)
+total_var   <- within_var + (1 + 1 / D) * between_var
+total_se    <- sqrt(total_var)
+
+propagation_summary <- data.frame(
+  term           = coef_names,
+  baseline_est   = base_fit$est[coef_names],
+  baseline_se    = base_fit$se[coef_names],
+  pooled_est     = est_mean,
+  between_sd     = sqrt(between_var),          # network uncertainty only
+  within_se      = sqrt(within_var),           # sampling uncertainty only
+  total_se       = total_se,                   # both combined
+  z              = est_mean / total_se,
+  p_value        = 2 * pnorm(-abs(est_mean / total_se)),
+  draw_q2.5      = apply(coef_all[keep, , drop = FALSE], 2, quantile, 0.025),
+  draw_median    = apply(coef_all[keep, , drop = FALSE], 2, median),
+  draw_q97.5     = apply(coef_all[keep, , drop = FALSE], 2, quantile, 0.975),
+  n_draws_used   = D,
+  row.names      = NULL
+)
+
+print(propagation_summary[propagation_summary$term == "Degree_May_Jun", ])
+
+# ----------------------------- save ------------------------------------------
+write.csv(data.frame(draw = seq_len(n_draws), converged = converged, coef_all,
+                     check.names = FALSE),
+          file.path(out_dir, "CBPS_May_coef_all_draws.csv"), row.names = FALSE)
+write.csv(data.frame(draw = seq_len(n_draws), converged = converged, se_all,
+                     check.names = FALSE),
+          file.path(out_dir, "CBPS_May_se_all_draws.csv"), row.names = FALSE)
+write.csv(degree_draws,
+          file.path(out_dir, "CBPS_May_Degree_May_Jun_draws.csv"), row.names = FALSE)
+write.csv(propagation_summary,
+          file.path(out_dir, "CBPS_May_propagation_summary.csv"), row.names = FALSE)
+
+# ----------------------------- quick look ------------------------------------
+hist(degree_draws$estimate[keep], breaks = 60,
+     main = "CBPS coefficient on Degree_May_Jun across 4000 network draws",
+     xlab = "Coefficient")
+abline(v = base_fit$est["Degree_May_Jun"], lwd = 2, lty = 2)   # baseline (point-estimate network)
+abline(v = est_mean["Degree_May_Jun"], lwd = 2)                # mean over draws
