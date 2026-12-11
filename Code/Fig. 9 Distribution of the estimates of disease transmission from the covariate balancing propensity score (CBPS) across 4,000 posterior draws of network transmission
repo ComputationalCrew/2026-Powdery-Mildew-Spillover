@@ -219,3 +219,5 @@ hist(degree_draws$estimate[keep], breaks = 60,
      xlab = "Coefficient")
 abline(v = base_fit$est["Degree_May_Jun"], lwd = 2, lty = 2)   # baseline (point-estimate network)
 abline(v = est_mean["Degree_May_Jun"], lwd = 2)                # mean over draws
+
+This is a code for the effect of disease incidence in May. Other outcome should be similar. 
