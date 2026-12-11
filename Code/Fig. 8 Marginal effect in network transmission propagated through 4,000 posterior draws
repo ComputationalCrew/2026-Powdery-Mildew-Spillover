@@ -164,3 +164,5 @@ cat(sprintf("SD = %.3f | 95%% interval = [%.3f, %.3f]\n",
             sd(final$AME, na.rm = TRUE),
             quantile(final$AME, 0.025, na.rm = TRUE),
             quantile(final$AME, 0.975, na.rm = TRUE)))
+
+This is a code for the effect of disease incidence in May on Monthly cost June. Other outcomes should be similar. 
