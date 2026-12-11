@@ -145,7 +145,7 @@ final <- do.call(rbind, lapply(res_list, `[[`, "res"))
 final <- final[order(final$draw), ]
 write.csv(final, OUT_CSV, row.names = FALSE)
 
-# CHANGED: predicted values -- rows = mildew incidence levels, columns = pred_1..pred_N
+
 pred_mat <- do.call(cbind, lapply(res_list, `[[`, "pred"))
 colnames(pred_mat) <- paste0("pred_", seq_len(N_DRAWS))
 write.csv(data.frame(Mildew_incidence_in_May = pred_grid$Mildew_incidence_in_May,
