@@ -1,0 +1,166 @@
+# paths
+BASE_CSV  <- ".../Powdery_spillover_github.csv" 
+DRAWS_CSV <- ".../in_centrality_jun_kmh.csv"                                          
+OUT_CSV   <- ".../marginal_effects_jun_cost_kmh.csv"
+PRED_CSV  <- ".../predicted_values_jun_cost_kmh.csv" 
+PARALLEL  <- FALSE   # FALSE = simple serial loop (safest). TRUE = Windows-safe PSOCK cluster.
+NCORES    <- max(1, parallel::detectCores() - 1)
+
+
+suppressMessages({
+  library(magrittr); library(dplyr)
+  library(twangContinuous); library(survey); library(margins)
+})
+
+# -------------------------- build df_v1 from base data --------------------------
+df <- read.csv(BASE_CSV, check.names = FALSE)
+
+
+df_v1 <- subset(df, select = c('Year','Susceptibility to R6 Strains',
+                               'Susceptibility to non-R6 Strains','DiseaseinApril','DiseaseinMay','DiseaseinJune',
+                               'DiseaseinJuly','Flag shoot incidence','Pruning Quality Final','Initial Strain',
+                               'Monthly_cost_June','Monthly_cost_July','Monthly_ingredient_June','Monthly_ingredient_July',
+                               'Weighted_dc_mayjun','Weighted_dc_junjul','Quadrant','SyntheticinApril','SyntheticinMay',
+                               'SyntheticinJune','SyntheticinJuly','NonsyntheticinApril','NonsyntheticinMay',
+                               'NonsyntheticinJune','NonsyntheticinJuly','MixtureinApril','MixtureinMay','MixtureinJune',
+                               'MixtureinJuly'))
+colnames(df_v1) <- c('Year','Susceptibility_to_R6_strains','Susceptibility_to_non_R6_strains',
+                     'Mildew_incidence_in_April','Mildew_incidence_in_May','Mildew_incidence_in_June',
+                     'Mildew_incidence_in_July','Flag_shoot_incidence','Pruning','Initial_Strain','Monthly_cost_June',
+                     'Monthly_cost_July','Monthly_ingredient_June','Monthly_ingredient_July','Degree_May_Jun',
+                     'Degree_Jun_Jul','Quadrant','Synthetic_in_April','Synthetic_in_May','Synthetic_in_June',
+                     'Synthetic_in_July','Nonsynthetic_in_April','Nonsynthetic_in_May','Nonsynthetic_in_June',
+                     'Nonsynthetic_in_July','Mixture_in_April','Mixture_in_May','Mixture_in_June','Mixture_in_July')
+
+for (nm in c('Year','Susceptibility_to_R6_strains','Susceptibility_to_non_R6_strains',
+             'Pruning','Initial_Strain','Quadrant')) df_v1[[nm]] <- as.factor(df_v1[[nm]])
+for (nm in c('Mildew_incidence_in_April','Mildew_incidence_in_May','Mildew_incidence_in_June',
+             'Mildew_incidence_in_July','Flag_shoot_incidence','Monthly_cost_June','Monthly_cost_July',
+             'Monthly_ingredient_June','Monthly_ingredient_July','Degree_May_Jun','Degree_Jun_Jul',
+             'Synthetic_in_April','Synthetic_in_May','Synthetic_in_June','Synthetic_in_July',
+             'Nonsynthetic_in_April','Nonsynthetic_in_May','Nonsynthetic_in_June','Nonsynthetic_in_July',
+             'Mixture_in_April','Mixture_in_May','Mixture_in_June','Mixture_in_July'))
+  df_v1[[nm]] <- as.numeric(df_v1[[nm]])
+
+
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_1 = ifelse(Susceptibility_to_R6_strains=="1",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_2 = ifelse(Susceptibility_to_R6_strains=="2",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_3 = ifelse(Susceptibility_to_R6_strains=="3",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_4 = ifelse(Susceptibility_to_R6_strains=="4",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_R6_strains_5 = ifelse(Susceptibility_to_R6_strains=="5",1,0))
+
+df_v1 <- mutate(df_v1, Susceptibility_to_non_R6_strains_1 = ifelse(Susceptibility_to_non_R6_strains=="1",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_non_R6_strains_2 = ifelse(Susceptibility_to_non_R6_strains=="2",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_non_R6_strains_3 = ifelse(Susceptibility_to_non_R6_strains=="3",1,0))
+df_v1 <- mutate(df_v1, Susceptibility_to_non_R6_strains_4 = ifelse(Susceptibility_to_non_R6_strains=="4",1,0))
+
+df_v1 <- mutate(df_v1, Initial_Strain_1 = ifelse(Initial_Strain=="1",1,0))
+df_v1 <- mutate(df_v1, Initial_Strain_2 = ifelse(Initial_Strain=="2",1,0))
+
+df_v1 <- mutate(df_v1, Pruning_2 = ifelse(Pruning=="2",1,0))
+df_v1 <- mutate(df_v1, Pruning_3 = ifelse(Pruning=="3",1,0))
+df_v1 <- mutate(df_v1, Pruning_4 = ifelse(Pruning=="4",1,0))
+df_v1 <- mutate(df_v1, Pruning_5 = ifelse(Pruning=="5",1,0))
+
+df_v1 <- mutate(df_v1, Quadrant_NW = ifelse(Quadrant=="NW",1,0))
+df_v1 <- mutate(df_v1, Quadrant_SE = ifelse(Quadrant=="SE",1,0))
+df_v1 <- mutate(df_v1, Quadrant_SW = ifelse(Quadrant=="SW",1,0))
+
+
+# ------------- align draws to base rows by (Field ID, Year); unmatched -> 0 -------------
+draws     <- read.csv(DRAWS_CSV, check.names = FALSE)
+draw_cols <- grep("^draw_", names(draws), value = TRUE)
+N_DRAWS   <- length(draw_cols)
+idx       <- match(paste(df$`Field ID`, df$Year, sep = "_"),
+                   paste(draws$field_id, draws$year, sep = "_"))
+degree_mat <- matrix(0.0, nrow = nrow(df_v1), ncol = N_DRAWS)
+degree_mat[!is.na(idx), ] <- as.matrix(draws[idx[!is.na(idx)], draw_cols])
+cat(sprintf("Aligned: %d base rows, %d draws, %d matched, %d unmatched (Degree set to 0)\n",
+            nrow(df_v1), N_DRAWS, sum(!is.na(idx)), sum(is.na(idx))))
+
+
+ps_formula <- Mildew_incidence_in_May ~ Susceptibility_to_R6_strains_1+Susceptibility_to_R6_strains_2+Susceptibility_to_R6_strains_3+Susceptibility_to_R6_strains_4+Susceptibility_to_R6_strains_5 +
+  Susceptibility_to_non_R6_strains_1+Susceptibility_to_non_R6_strains_2+Susceptibility_to_non_R6_strains_3+Susceptibility_to_non_R6_strains_4 +
+  Flag_shoot_incidence+Pruning_2+Pruning_3+Pruning_4+Pruning_5 +
+  Initial_Strain_1+Initial_Strain_2 +
+  Degree_May_Jun+
+  Quadrant_NW+Quadrant_SW+Quadrant_SE +
+  Synthetic_in_May+Nonsynthetic_in_May
+
+
+pred_grid <- data.frame(
+  Mildew_incidence_in_May = seq(min(df_v1$Mildew_incidence_in_May), max(df_v1$Mildew_incidence_in_May), length.out = 100))
+
+# ------------------------------ one draw ------------------------------
+run_one <- function(k) {
+  tryCatch({
+    set.seed(k)                                   # reproducible (gbm is stochastic)
+    d <- df_v1
+    d$Degree_May_Jun <- degree_mat[, k]
+    m   <- ps.cont(ps_formula, data = d, n.trees = 500, shrinkage = 0.01,
+                   interaction.depth = 3, verbose = FALSE)
+    d$wts <- get.weights(m)
+    des <- svydesign(ids = ~1, weights = ~wts, data = d)
+    om  <- svyglm(Monthly_cost_June ~ Mildew_incidence_in_May, design = des, family = gaussian())
+    ct  <- summary(om)$coefficients["Mildew_incidence_in_May", ]   # design-based coef = marginal effect
+    mg  <- summary(margins(om))                                    # margins AME (equals the slope here)
+    mr  <- mg[mg$factor == "Mildew_incidence_in_May", ]
+    pred <- as.numeric(predict(om, newdata = pred_grid, type = "response"))   # CHANGED: predicted values, one per mildew level
+    list(res = data.frame(draw = k, AME = mr$AME, AME_SE = mr$SE, AME_p = mr$p,
+                          AME_lower = mr$lower, AME_upper = mr$upper,
+                          svyglm_coef = ct[["Estimate"]], svyglm_SE = ct[["Std. Error"]],
+                          svyglm_p = ct[["Pr(>|t|)"]], error = NA_character_),
+         pred = pred)
+  }, error = function(e)
+    list(res = data.frame(draw = k, AME = NA, AME_SE = NA, AME_p = NA, AME_lower = NA, AME_upper = NA,
+                          svyglm_coef = NA, svyglm_SE = NA, svyglm_p = NA, error = conditionMessage(e)),
+         pred = rep(NA_real_, nrow(pred_grid))))
+}
+
+# ------------------------------ run all draws ------------------------------
+t0 <- Sys.time()
+
+if (!PARALLEL) {
+  # serial loop
+  res_list <- vector("list", N_DRAWS)
+  for (k in 1:N_DRAWS) {
+    res_list[[k]] <- run_one(k)
+    if (k %% 100 == 0 || k == N_DRAWS)
+      cat(sprintf("  %d/%d draws (%.0f%%)  elapsed %.1f min\n",
+                  k, N_DRAWS, 100 * k / N_DRAWS,
+                  as.numeric(Sys.time() - t0, units = "mins")))
+  }
+} else {
+  library(parallel)
+  cl <- makeCluster(NCORES)                       # PSOCK: works on Windows
+  on.exit(stopCluster(cl), add = TRUE)
+  clusterEvalQ(cl, suppressMessages({
+    library(twangContinuous); library(survey); library(margins)
+  }))
+  clusterExport(cl, c("df_v1", "degree_mat", "ps_formula", "pred_grid", "run_one"), envir = environment())
+  res_list <- parLapply(cl, 1:N_DRAWS, run_one)
+}
+
+final <- do.call(rbind, lapply(res_list, `[[`, "res"))
+final <- final[order(final$draw), ]
+write.csv(final, OUT_CSV, row.names = FALSE)
+
+# CHANGED: predicted values -- rows = mildew incidence levels, columns = pred_1..pred_N
+pred_mat <- do.call(cbind, lapply(res_list, `[[`, "pred"))
+colnames(pred_mat) <- paste0("pred_", seq_len(N_DRAWS))
+write.csv(data.frame(Mildew_incidence_in_May = pred_grid$Mildew_incidence_in_May,
+                     pred_mean  = rowMeans(pred_mat, na.rm = TRUE),                        # mean across draws
+                     pred_lower = apply(pred_mat, 1, quantile, 0.025, na.rm = TRUE),       # 2.5% across draws
+                     pred_upper = apply(pred_mat, 1, quantile, 0.975, na.rm = TRUE),       # 97.5% across draws
+                     pred_mat, check.names = FALSE),
+          PRED_CSV, row.names = FALSE)
+
+cat(sprintf("\nDone: %d draws, %d failures, %.1f min total\n",
+            nrow(final), sum(!is.na(final$error)),
+            as.numeric(Sys.time() - t0, units = "mins")))
+cat("Marginal effect of Mildew_incidence_in_May on Monthly_cost_June -- summary across draws:\n")
+print(summary(final$AME))
+cat(sprintf("SD = %.3f | 95%% interval = [%.3f, %.3f]\n",
+            sd(final$AME, na.rm = TRUE),
+            quantile(final$AME, 0.025, na.rm = TRUE),
+            quantile(final$AME, 0.975, na.rm = TRUE)))
