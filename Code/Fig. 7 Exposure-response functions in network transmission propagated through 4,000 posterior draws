@@ -125,7 +125,7 @@ set.seed(MASTER_SEED)
 seeds <- sample.int(1e6, N_SEEDS)
 seeds
 
-grid <- expand.grid(spec = 3801:4000, seed = seeds)
+grid <- expand.grid(spec = 1:4000, seed = seeds)
 
 w_vals <- seq(0, 0.38, 0.02)   # exposure grid the erf is evaluated on
 
@@ -270,17 +270,13 @@ balance_tbl <- data.frame(
   stringsAsFactors     = FALSE
 )
 
-write.csv(balance_tbl, "C:/Users/Jaeyoung.Hwang/Documents/covariate_balance_test_jun_cost_38014000.csv", row.names = FALSE)
-
 
 # output 2 of 2 : exposure-response function keep only fits that produced a complete erf curve (no missing y_pred).
 complete_cols <- colSums(is.na(y_all)) == 0
 
 erf_out <- data.frame(w_val = w_vals,
                       y_all[, complete_cols, drop = FALSE],
-
-This is a code for the effect of disease incidence in May on Monthly cost June. Other outcomes should be similar. 
                       check.names = FALSE)
 
-write.csv(erf_out, "C:/Users/Jaeyoung.Hwang/Documents/exposure_response_function_jun_cost_38014000.csv", row.names = FALSE)
+This is a code for the effect of disease incidence in May on Monthly cost June. Other outcomes should be similar. 
 
